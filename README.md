@@ -5,58 +5,95 @@
 [![docs.rs](https://docs.rs/cleaner-llm-text/badge.svg)](https://docs.rs/cleaner-llm-text)
 [![License](https://img.shields.io/crates/l/cleaner-llm-text.svg)](LICENSE)
 
-Bibliothèque ultra-légère et sécurisée de nettoyage, normalisation et préparation de texte brut ou HTML pour les contextes LLM. Deux modules complémentaires pour valider les entrées et éliminer le bruit avant l'inférence.
+Bibliothèque légère, **sans dépendance** et **sans `unsafe`** pour valider, nettoyer et normaliser du texte brut ou HTML avant son injection dans le contexte d'un LLM : moins de tokens, moins de bruit, moins de risques.
 
-## Les modules clés
+## Fonctionnalités
 
-| Module | Rôle | Configuration / Sécurité |
+| Module | Rôle | Sécurité / robustesse |
 |---|---|---|
-| `input` | Ingestion, validation de la taille max et décodage UTF-8 | Protection anti-DoS via limite stricte de payload |
-| `sanitizer` | Nettoyage des caractères de contrôle et normalisation sémantique | Éradication des caractères invisibles, préservation des retours à la ligne |
+| `input` | Ingestion, limite de taille, décodage UTF-8 strict | Protection anti-DoS ; erreurs typées (`Display` + `std::error::Error`) avec taille et position de l'octet invalide |
+| `sanitizer` | Nettoyage, retrait HTML, normalisation, estimation de tokens | Suppression des contrôles, caractères bidi, zéro-width, BOM et *Unicode Tags* (injection cachée) |
+| `PipelineStep` | Trait pour composer des étapes | `Ingest` et `Sanitizer` fournis |
+
+### Ce qui est nettoyé
+
+- Caractères de contrôle (sauf `\n` et `\t`), fins de ligne `\r\n` / `\r` / `U+2028` normalisées en `\n`.
+- Caractères invisibles ou de direction : `U+200B–200F`, `U+202A–202E`, `U+2060–2064`, `U+2066–2069`, `U+FEFF`, `U+00AD`, `U+E0000–E007F`, etc.
+- Mode HTML : balises, commentaires, contenu de `<script>` et `<style>`, entités courantes (`&amp;`, `&#65;`, `&#x41;`…). Les blocs (`<p>`, `<div>`, `<br>`, `<li>`…) deviennent des sauts de ligne.
+- Espaces compactés, lignes vides limitées, bords rognés (options configurables).
 
 ## Installation
 
 ```toml
 [dependencies]
-cleaner-llm-text = "0.1"
+cleaner-llm-text = "0.2"
 ```
 
-Aucune dépendance externe : la bibliothèque repose uniquement sur std.
+MSRV : Rust 1.74. Aucune dépendance externe : uniquement `std`.
 
 ## Utilisation
 
-### Pipeline d'ingestion et de nettoyage
-```Rust
+### Pipeline en une ligne
 
-use cleaner_llm_text::input::RawPayload;
-use cleaner_llm_text::sanitizer::CleanText;
+```rust
+use cleaner_llm_text::{clean_bytes, sanitizer::SanitizeOptions};
 
-fn main() {
-    let raw_data = "Hello World! Ceci est un texte brut avec \u{0000}des caracteres de controle.".as_bytes();
-    
-    // 1. Validation de la taille et de l'encodage (max 1024 octets)
-    let payload = RawPayload::new(raw_data, 1024).expect("Payload invalide ou trop grand");
-    let decoded_text = payload.validate_and_decode().expect("Erreur d'encodage UTF-8");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let raw = "<p>Hello&nbsp;World ! Texte avec \u{0000}contrôles.</p>";
 
-    // 2. Nettoyage et préparation pour le LLM
-    let cleaned = CleanText::new(decoded_text);
+    // Limite 1 024 octets, entrée HTML.
+    let cleaned = clean_bytes(raw.as_bytes(), 1024, &SanitizeOptions::for_html())?;
 
-    println!("Texte nettoyé : {}", cleaned.content());
-    println!("Estimation des tokens : {}", cleaned.token_estimate());
+    println!("Texte nettoyé : {cleaned}");
+    println!("Tokens estimés : {}", cleaned.token_estimate());
+    println!("Caractères suspects supprimés : {}", cleaned.removed_invisible());
+    Ok(())
 }
 ```
 
+### Étapes explicites
+
+```rust
+use cleaner_llm_text::input::{Ingest, DEFAULT_MAX_SIZE};
+use cleaner_llm_text::sanitizer::Sanitizer;
+use cleaner_llm_text::PipelineStep;
+
+let text = Ingest::new(DEFAULT_MAX_SIZE).execute(b"Bonjour\r\n\r\n\r\nmonde".to_vec())?;
+let clean = Sanitizer::default().execute(text)?;
+assert_eq!(clean.content(), "Bonjour\n\nmonde");
+# Ok::<(), cleaner_llm_text::input::InputError>(())
+```
+
+### Options
+
+```rust
+use cleaner_llm_text::sanitizer::{CleanText, SanitizeOptions};
+
+// Préserver l'indentation (code source) :
+let opts = SanitizeOptions::default()
+    .with_collapse_whitespace(false)
+    .with_max_blank_lines(2);
+let out = CleanText::with_options("fn main() {\n    run();\n}", &opts);
+```
 
 ## Exemple complet
-```Bash
 
+```bash
 cargo run --example cleaning_flow
 ```
 
+## Limites
+
+- `token_estimate()` est une **heuristique** (≈ 4 caractères ASCII par token) : elle ne remplace pas le tokenizer du modèle cible.
+- Le retrait HTML est un nettoyeur de texte, **pas un parseur HTML conforme** ni une défense contre le XSS : ne l'utilisez pas pour produire du HTML sûr.
+- Les caractères `ZWJ`/`ZWNJ` (`U+200C/D`) sont supprimés par sécurité, ce qui peut dégrader certains emojis composés ou scripts (ex. persan).
+- Aucune normalisation Unicode (NFC/NFKC), faute de dépendance ; à appliquer en amont si nécessaire.
+
 ## Historique des versions
 
-    0.1.0 : Version initiale : module input pour la sécurité de l'ingestion et module sanitizer pour le nettoyage et l'estimation des tokens.
+- **0.2.0** : `InputError` enrichi (taille, position UTF-8) avec `Display`/`Error` ; suppression des caractères bidi, zéro-width, BOM et *Unicode Tags* ; mode HTML (balises, scripts, styles, commentaires, entités) ; normalisation des fins de ligne, des espaces et des lignes vides ; `SanitizeOptions` ; estimation de tokens améliorée ; `clean_bytes`, `Ingest`, `Sanitizer` ; `PipelineStep` désormais implémenté. *Changement incompatible* : `InputError::PayloadTooLarge` / `InvalidUtf8` portent désormais des champs, et `CleanText::new` compacte les espaces et rogne les bords.
+- **0.1.0** : version initiale (modules `input` et `sanitizer`).
 
-## License
-GPL-2.0-or-later
-Copyright (C) 2026 Jorge Andre Castro
+## Licence
+
+GPL-2.0-or-later — Copyright (C) 2026 Jorge Andre Castro

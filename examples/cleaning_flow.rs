@@ -1,24 +1,19 @@
-// Copyright (C) 2026 Jorge Andre Castro
-// License: GPL-2.0-or-later
-//
-// Exemple : nettoie un texte brut, valide sa taille et son encodage UTF-8,
-// et affiche le résultat ainsi que l'estimation des tokens.
-//
-// Lancer avec : cargo run --example cleaning_flow
+use cleaner_llm_text::input::{Ingest, DEFAULT_MAX_SIZE};
+use cleaner_llm_text::sanitizer::{SanitizeOptions, Sanitizer};
+use cleaner_llm_text::{clean_bytes, PipelineStep};
 
-use cleaner_llm_text::input::RawPayload;
-use cleaner_llm_text::sanitizer::CleanText;
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 1. Pipeline en une ligne.
+    let raw = "<h1>Titre</h1><p>Texte&nbsp;avec \u{0000}contrôles et \u{200B}invisibles.</p>";
+    let cleaned = clean_bytes(raw.as_bytes(), 1024, &SanitizeOptions::for_html())?;
+    println!("Texte nettoyé : {cleaned}");
+    println!("Tokens estimés : {}", cleaned.token_estimate());
+    println!("Octets économisés : {}", cleaned.bytes_saved());
+    println!("Caractères invisibles supprimés : {}", cleaned.removed_invisible());
 
-fn main() {
-    let raw_data = "Hello World! Ceci est un texte brut avec \u{0000}des caracteres de controle.".as_bytes();
-    
-    // 1. Validation de la taille et de l'encodage (max 1024 octets)
-    let payload = RawPayload::new(raw_data, 1024).expect("Payload invalide ou trop grand");
-    let decoded_text = payload.validate_and_decode().expect("Erreur d'encodage UTF-8");
-
-    // 2. Nettoyage et préparation pour le LLM
-    let cleaned = CleanText::new(decoded_text);
-
-    println!("Texte nettoyé : {}", cleaned.content());
-    println!("Estimation des tokens : {}", cleaned.token_estimate());
+    // 2. Étapes explicites via PipelineStep.
+    let text = Ingest::new(DEFAULT_MAX_SIZE).execute(b"Bonjour\r\n\r\n\r\nmonde".to_vec())?;
+    let out = Sanitizer::default().execute(text)?;
+    println!("{:?}", out.content());
+    Ok(())
 }
