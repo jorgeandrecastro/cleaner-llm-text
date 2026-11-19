@@ -15,17 +15,17 @@
 
 //! # Cleaner LLM Text
 //!
-//! `cleaner_llm_text` est une bibliothèque légère, sans dépendance externe et
-//! sans code `unsafe`, conçue pour valider, nettoyer et normaliser du texte
-//! brut ou HTML avant de l'injecter dans le contexte d'un LLM.
+//! `cleaner_llm_text` is a lightweight library with no external dependencies
+//! and no `unsafe` code, designed to validate, clean, and normalize plain text
+//! or HTML before adding it to an LLM's context.
 //!
-//! Elle vise deux objectifs :
+//! It has two goals:
 //!
-//! * **Sécurité** : limite de taille (anti-DoS), UTF-8 strict, suppression des
-//!   caractères invisibles ou de direction (« Trojan Source », « ASCII
-//!   smuggling » via les caractères *Unicode Tags*, zéro-width, BOM, etc.).
-//! * **Économie de tokens** : suppression du balisage HTML, des scripts et
-//!   styles, normalisation des espaces et des sauts de ligne.
+//! * **Security**: size limits (DoS protection), strict UTF-8, and removal of
+//!   invisible or directional characters ("Trojan Source", "ASCII smuggling"
+//!   via *Unicode Tags*, zero-width characters, BOM, etc.).
+//! * **Token savings**: removal of HTML markup, scripts, and styles, plus
+//!   whitespace and line-break normalization.
 //!
 //! ## Exemple rapide
 //!
@@ -37,26 +37,26 @@
 //! # Ok::<(), cleaner_llm_text::input::InputError>(())
 //! ```
 
-/// Module gérant l'ingestion, la validation de taille et l'encodage du payload brut.
+/// Module for ingesting raw payloads, validating their size, and decoding them.
 pub mod input {
     use crate::PipelineStep;
     use std::fmt;
     use std::str;
 
-    /// Erreurs possibles lors de la validation du payload d'entrée.
+    /// Errors that can occur while validating an input payload.
     #[derive(Debug, Clone, PartialEq, Eq)]
     #[non_exhaustive]
     pub enum InputError {
-        /// Le payload dépasse la taille maximale autorisée (protection DoS).
+        /// The payload exceeds the maximum allowed size (DoS protection).
         PayloadTooLarge {
-            /// Taille réelle du payload, en octets.
+            /// Actual payload size, in bytes.
             size: usize,
-            /// Taille maximale autorisée, en octets.
+            /// Maximum allowed size, in bytes.
             max: usize,
         },
-        /// La séquence d'octets n'est pas un encodage UTF-8 valide.
+        /// The byte sequence is not valid UTF-8.
         InvalidUtf8 {
-            /// Longueur (en octets) du préfixe valide avant la première erreur.
+            /// Length, in bytes, of the valid prefix before the first error.
             valid_up_to: usize,
         },
     }
@@ -66,11 +66,11 @@ pub mod input {
             match self {
                 Self::PayloadTooLarge { size, max } => write!(
                     f,
-                    "payload trop volumineux : {size} octets (maximum autorisé : {max})"
+                    "payload too large: {size} bytes (maximum allowed: {max})"
                 ),
                 Self::InvalidUtf8 { valid_up_to } => write!(
                     f,
-                    "UTF-8 invalide : première erreur après {valid_up_to} octets valides"
+                    "invalid UTF-8: first error after {valid_up_to} valid bytes"
                 ),
             }
         }
@@ -78,21 +78,21 @@ pub mod input {
 
     impl std::error::Error for InputError {}
 
-    /// Taille maximale par défaut recommandée pour un payload (1 Mio).
+    /// Recommended default maximum payload size (1 MiB).
     pub const DEFAULT_MAX_SIZE: usize = 1024 * 1024;
 
-    /// Encapsule un payload brut dont la taille a été validée.
+    /// Wraps a raw payload whose size has been validated.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub struct RawPayload<'a> {
         data: &'a [u8],
     }
 
     impl<'a> RawPayload<'a> {
-        /// Crée un nouveau payload en vérifiant immédiatement sa taille.
+        /// Creates a new payload and immediately checks its size.
         ///
         /// # Errors
         ///
-        /// Retourne [`InputError::PayloadTooLarge`] si `data.len() > max_size`.
+        /// Returns [`InputError::PayloadTooLarge`] if `data.len() > max_size`.
         pub fn new(data: &'a [u8], max_size: usize) -> Result<Self, InputError> {
             if data.len() > max_size {
                 return Err(InputError::PayloadTooLarge {
@@ -103,30 +103,30 @@ pub mod input {
             Ok(Self { data })
         }
 
-        /// Taille du payload en octets.
+        /// Payload size in bytes.
         #[must_use]
         pub fn len(&self) -> usize {
             self.data.len()
         }
 
-        /// Indique si le payload est vide.
+        /// Returns whether the payload is empty.
         #[must_use]
         pub fn is_empty(&self) -> bool {
             self.data.is_empty()
         }
 
-        /// Accès en lecture seule aux octets bruts.
+        /// Provides read-only access to the raw bytes.
         #[must_use]
         pub fn as_bytes(&self) -> &'a [u8] {
             self.data
         }
 
-        /// Valide que le payload est en UTF-8 et retourne une tranche `&str`
-        /// sans copie.
+        /// Validates that the payload is UTF-8 and returns a borrowed `&str`
+        /// without copying.
         ///
         /// # Errors
         ///
-        /// Retourne [`InputError::InvalidUtf8`] si l'encodage est invalide.
+        /// Returns [`InputError::InvalidUtf8`] if the encoding is invalid.
         pub fn validate_and_decode(&self) -> Result<&'a str, InputError> {
             str::from_utf8(self.data).map_err(|e| InputError::InvalidUtf8 {
                 valid_up_to: e.valid_up_to(),
@@ -134,14 +134,14 @@ pub mod input {
         }
     }
 
-    /// Étape de pipeline : valide la taille puis décode des octets en `String`.
+    /// Pipeline step that validates the size and then decodes bytes into a `String`.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub struct Ingest {
         max_size: usize,
     }
 
     impl Ingest {
-        /// Crée une étape d'ingestion avec une taille maximale donnée.
+        /// Creates an ingestion step with the given maximum size.
         #[must_use]
         pub fn new(max_size: usize) -> Self {
             Self { max_size }
@@ -229,14 +229,14 @@ pub mod input {
     }
 }
 
-/// Module gérant le nettoyage du texte et l'estimation du nombre de tokens.
+/// Module for cleaning text and estimating the number of tokens.
 pub mod sanitizer {
     use crate::PipelineStep;
     use std::convert::Infallible;
     use std::fmt;
 
-    /// Options de nettoyage. Utiliser le constructeur par défaut puis les
-    /// méthodes `with_*` pour les ajuster.
+    /// Cleaning options. Start with the default constructor and use the
+    /// `with_*` methods to adjust them.
     #[derive(Debug, Clone, PartialEq, Eq)]
     #[non_exhaustive]
     pub struct SanitizeOptions {
@@ -258,36 +258,36 @@ pub mod sanitizer {
     }
 
     impl SanitizeOptions {
-        /// Préréglage pour une entrée HTML (retrait du balisage activé).
+        /// Preset for HTML input (markup removal enabled).
         #[must_use]
         pub fn for_html() -> Self {
             Self::default().with_strip_html(true)
         }
 
-        /// Active ou désactive le retrait des balises, commentaires, `<script>`
-        /// et `<style>`, ainsi que le décodage des entités HTML courantes.
+        /// Enables or disables removal of tags, comments, `<script>`, and
+        /// `<style>` content, as well as decoding of common HTML entities.
         #[must_use]
         pub fn with_strip_html(mut self, value: bool) -> Self {
             self.strip_html = value;
             self
         }
 
-        /// Compacte les suites d'espaces en un seul espace et supprime les
-        /// espaces en fin de ligne. Désactiver pour préserver l'indentation (code).
+        /// Collapses runs of whitespace into a single space and removes
+        /// trailing whitespace from lines. Disable to preserve indentation (e.g. code).
         #[must_use]
         pub fn with_collapse_whitespace(mut self, value: bool) -> Self {
             self.collapse_whitespace = value;
             self
         }
 
-        /// Nombre maximal de lignes vides consécutives conservées.
+        /// Maximum number of consecutive blank lines to keep.
         #[must_use]
         pub fn with_max_blank_lines(mut self, value: usize) -> Self {
             self.max_blank_lines = value;
             self
         }
 
-        /// Supprime les espaces et sauts de ligne en début et fin de texte.
+        /// Trims whitespace and line breaks from the beginning and end of the text.
         #[must_use]
         pub fn with_trim(mut self, value: bool) -> Self {
             self.trim = value;
@@ -511,9 +511,9 @@ pub mod sanitizer {
         out
     }
 
-    /// Estimation heuristique du nombre de tokens (≈ 4 caractères ASCII par
-    /// token, ≈ 0,75 token par caractère non ASCII). Ne remplace pas le
-    /// tokenizer du modèle cible : utile pour des budgets et des alertes.
+    /// Heuristic token-count estimate (about 4 ASCII characters per token and
+    /// about 0.75 tokens per non-ASCII character). This does not replace the
+    /// target model's tokenizer; it is useful for budgets and alerts.
     #[must_use]
     pub fn estimate_tokens(text: &str) -> usize {
         let (ascii, other) = text.chars().fold((0usize, 0usize), |(a, o), c| {
@@ -526,7 +526,7 @@ pub mod sanitizer {
         (ascii + 3 * other).div_ceil(4)
     }
 
-    /// Représente le texte nettoyé et optimisé pour un LLM.
+    /// Represents text cleaned and optimized for an LLM.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct CleanText {
         content: String,
@@ -536,13 +536,13 @@ pub mod sanitizer {
     }
 
     impl CleanText {
-        /// Nettoie `raw` avec les options par défaut.
+        /// Cleans `raw` with the default options.
         #[must_use]
         pub fn new(raw: &str) -> Self {
             Self::with_options(raw, &SanitizeOptions::default())
         }
 
-        /// Nettoie `raw` avec des options explicites.
+        /// Cleans `raw` with the specified options.
         #[must_use]
         pub fn with_options(raw: &str, options: &SanitizeOptions) -> Self {
             let staged;
@@ -565,38 +565,38 @@ pub mod sanitizer {
             }
         }
 
-        /// Retourne le contenu textuel nettoyé.
+        /// Returns the cleaned text content.
         #[must_use]
         pub fn content(&self) -> &str {
             &self.content
         }
 
-        /// Consomme l'objet et retourne la `String` nettoyée.
+        /// Consumes the value and returns the cleaned `String`.
         #[must_use]
         pub fn into_string(self) -> String {
             self.content
         }
 
-        /// Retourne l'estimation du nombre de tokens.
+        /// Returns the estimated number of tokens.
         #[must_use]
         pub fn token_estimate(&self) -> usize {
             self.token_estimate
         }
 
-        /// Taille de l'entrée d'origine, en octets.
+        /// Original input size, in bytes.
         #[must_use]
         pub fn original_len(&self) -> usize {
             self.original_len
         }
 
-        /// Nombre d'octets économisés par rapport à l'entrée.
+        /// Number of bytes saved compared to the input.
         #[must_use]
         pub fn bytes_saved(&self) -> usize {
             self.original_len.saturating_sub(self.content.len())
         }
 
-        /// Nombre de caractères de contrôle ou invisibles supprimés. Une valeur
-        /// élevée peut signaler une tentative d'injection ou de dissimulation.
+        /// Number of control or invisible characters removed. A high value
+        /// may indicate an injection or concealment attempt.
         #[must_use]
         pub fn removed_invisible(&self) -> usize {
             self.removed_invisible
@@ -615,14 +615,14 @@ pub mod sanitizer {
         }
     }
 
-    /// Étape de pipeline : nettoie une `String` en [`CleanText`].
+    /// Pipeline step that cleans a `String` into [`CleanText`].
     #[derive(Debug, Clone, Default, PartialEq, Eq)]
     pub struct Sanitizer {
         options: SanitizeOptions,
     }
 
     impl Sanitizer {
-        /// Crée une étape de nettoyage avec les options données.
+        /// Creates a cleaning step with the given options.
         #[must_use]
         pub fn new(options: SanitizeOptions) -> Self {
             Self { options }
@@ -730,29 +730,29 @@ pub mod sanitizer {
     }
 }
 
-/// Trait générique définissant une étape de pipeline de transformation.
+/// Generic trait defining a transformation pipeline step.
 pub trait PipelineStep {
-    /// Type de la donnée en entrée.
+    /// Input data type.
     type Input;
-    /// Type de la donnée en sortie.
+    /// Output data type.
     type Output;
-    /// Type de l'erreur potentielle.
+    /// Potential error type.
     type Error;
 
-    /// Exécute l'étape de transformation.
+    /// Executes the transformation step.
     ///
     /// # Errors
     ///
-    /// Retourne `Self::Error` si l'étape échoue.
+    /// Returns `Self::Error` if the step fails.
     fn execute(&self, input: Self::Input) -> Result<Self::Output, Self::Error>;
 }
 
-/// Pipeline complet : validation de taille, décodage UTF-8, puis nettoyage.
+/// Complete pipeline: size validation, UTF-8 decoding, then cleaning.
 ///
 /// # Errors
 ///
-/// Retourne une [`input::InputError`] si le payload est trop grand ou n'est
-/// pas de l'UTF-8 valide.
+/// Returns [`input::InputError`] if the payload is too large or is not valid
+/// UTF-8.
 pub fn clean_bytes(
     data: &[u8],
     max_size: usize,
