@@ -1,14 +1,15 @@
 [package]
 name = "cleaner-llm-text"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 authors = ["Jorge Andre Castro"]
 description = "Lightweight, secure library for cleaning, normalizing, and preparing plain text or HTML for LLM contexts."
-license = "GPL-2.0-or-later"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/jorgeandrecastro/cleaner-llm-text"
 readme = "README.md"
 keywords = ["llm", "text-processing", "sanitization", "tokenizer", "html-cleaning"]
 categories = ["text-processing", "algorithms"]
+documentation = "https://docs.rs/cleaner-llm-text"
 
 [lib]
 name = "cleaner_llm_text"

@@ -26,10 +26,10 @@ A lightweight library with **no dependencies** and **no `unsafe` code** for vali
 
 ```toml
 [dependencies]
-cleaner-llm-text = "0.2"
+cleaner-llm-text = "0.3"
 ```
 
-MSRV: Rust 1.74. No external dependencies: only `std`.
+MSRV: Rust 1.95. No external dependencies: only `std`.
 
 ## Usage
 
@@ -96,6 +96,17 @@ cargo run --example cleaning_flow
 - **0.2.0**: Enriched `InputError` (size, UTF-8 position) with `Display`/`Error`; removal of bidi, zero-width, BOM, and *Unicode Tag* characters; HTML mode (tags, scripts, styles, comments, entities); normalization of line endings, whitespace, and blank lines; `SanitizeOptions`; improved token estimation; `clean_bytes`, `Ingest`, and `Sanitizer`; `PipelineStep` is now implemented. *Breaking change*: `InputError::PayloadTooLarge` / `InvalidUtf8` now include fields, and `CleanText::new` collapses whitespace and trims edges.
 - **0.1.0**: Initial release (`input` and `sanitizer` modules).
 
-## License
+## 🛡️ License
 
-GPL-2.0-or-later — Copyright (C) 2026 Jorge Andre Castro
+Licensed under either of:
+
+    MIT license (http://opensource.org/licenses/MIT)
+
+    Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+
+at your option.
+
+## 🦅 About
+
+Developed by Jorge Andre Castro.
+
